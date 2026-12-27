@@ -98,10 +98,10 @@ and filters them, the other searches and decodes.
 
 *** The router's answer
 A router confirms a child's packet at a fixed time after it. Nordic's radio takes
-0.4 ms; the ESP32-S3 needs 0.8 ms only to decode. The standard lets a router announce up to
-1.25 ms, and that is just enough, because the answer is ready before the packet
-comes: it is built ahead, the radio changes to sending while the packet is
-decoded, and it is sent only if the packet was right.
+0.4 ms; the ESP32-S3 needs 0.65 ms only to decode. The standard lets a router announce up to
+1.25 ms, and that is enough, because the answer is ready before the packet
+comes: it is built ahead with the header it will most likely get, the radio changes to sending
+while the packet is decoded, and it is sent only if the packet was right.
 
 ** Measured
 One core at 240 MHz:
@@ -114,6 +114,9 @@ One core at 240 MHz:
 | converting it to 40 MS/s                    | 1.16 ms |
 | from receiving to sending                   | 0.25 ms |
 
+The node decodes faster than the test program: 0.65 ms after a packet's end. It keeps the decoder's code in
+internal memory, where the test program reads it through the cache.
+
 On the air, short runs:
 
 | test                                          | result       |
@@ -123,7 +126,8 @@ On the air, short runs:
 | test packets answered by a Nordic board, MCS3 | 40 of 40     |
 | node under a gateway: messages delivered      | 6 of 6       |
 | node under a Nordic router: messages          | 8 of 8       |
-| as a router: answers in time                  | 24 of 25     |
+| as a router: answers in time                  | 46 of 47     |
+| as a router: sends in time                    | 392 of 392   |
 
 ** Limits
 - Range :: two ESP32-S3 hear each other badly: -84 to -106 dBm within some
@@ -131,10 +135,8 @@ On the air, short runs:
 - Links :: break often. In 16 hours the router lost its gateway 39 times, the
   child its router 159 times; both came back by themselves. 17 of about 9,800
   messages were lost.
-- Time as a router :: enough for one pass of the turbo decoder. A weak
-  signal needs a second one, and the answer is too late.
-- Network Beacons as a router :: some are ready too late and left out, 9 of
-  about 37 in one run. A child then finds the router later.
+- Time as a router :: enough for two passes of the turbo decoder, three at MCS1. A weaker
+  signal needs more, and the answer is too late.
 - Repeated packets :: always sent and read as redundancy version 0. A repeat
   with another version is not decoded.
 - Power :: both cores work for the radio: nothing for a battery.

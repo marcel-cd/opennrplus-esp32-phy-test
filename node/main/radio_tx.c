@@ -8,27 +8,41 @@
 
 #include "esp_sdr_priv.h"
 #include "radio.h"
+#include "stream.h"
 
 #define LEAD     ((int64_t)(NR_UP_LEAD * 6.0f + 0.5f)) /* cycles before the packet's first sample */
 #define ON_EARLY (450LL * RADIO_CYCLES_US)  /* the transmitter is switched on so long before: 0.25 ms to settle */
 #define FILL     (750LL * RADIO_CYCLES_US)  /* three banks by this core */
 #define DELAY    720LL /* 3 us: the receiver's and the transmitter's constant delays together (uplink) */
 #define ARM      1000LL /* the driver's wait for the exact cycle */
-#define LISTEN   2048U /* words: 128 us, three symbols */
+#define LISTEN   (350LL * RADIO_CYCLES_US)  /* listening before a send: 128 us, and the receiver's start and end */
 
-/* TS 103 636-4 5.1.3 wants the channel measured right before the packet: here it is about 1.4 ms before it. */
+static size_t listened; /* samples of the listening, in radio_memory() */
+
+static void listen_begin(uint32_t cycle)
+{
+	(void)cycle;
+	nr_front_reset();
+	listened = 0;
+}
+
+static void listen_words(const uint32_t *w, uint32_t count) { listened = nr_front(w, count, radio_memory(), NR_STREAM_MEMORY); }
+
+static bool listen_more(void) { return false; } /* one unit: 128 us, three symbols */
+
+/* TS 103 636-4 5.1.3 wants the channel measured right before the packet: here it ends 1.2 ms before it, the time the
+ * banks and the transmitter take; 0.7 ms when the send before left less. With the receiver's own loop (stream.h): the
+ * driver's capture takes 0.8 ms for these 0.13. */
 static bool quiet(int8_t limit_dbm)
 {
-	struct nr_ci *x = radio_memory();
-	struct esp_sdr_rx_span span;
+	static const struct stream_user user = {listen_begin, listen_words, listen_more, NULL};
+	const struct nr_ci *x = radio_memory();
+	struct stream_stats stats;
 	uint64_t sum = 0;
-	size_t n = 0;
 
-	if (esp_sdr_rx_capture_span_at(ESP_SDR_RATE_16MSPS, LISTEN, 0, 0, NULL, NULL, &span) != 0) return false;
-	nr_front_reset();
-	for (unsigned int s = 0; s < span.segs; s++) n = nr_front(span.seg[s].words, span.seg[s].count, x, NR_STREAM_MEMORY);
-	for (size_t i = 32; i < n; i++) sum += (uint32_t)((int32_t)x[i].re * x[i].re) + (uint32_t)((int32_t)x[i].im * x[i].im);
-	return n > 64U && radio_dbm(sqrtf((float)(sum / (n - 32U)))) <= limit_dbm;
+	if (stream_run(&user, &stats) != 0) return false;
+	for (size_t i = 32; i < listened; i++) sum += (uint32_t)((int32_t)x[i].re * x[i].re) + (uint32_t)((int32_t)x[i].im * x[i].im);
+	return listened > 64U && radio_dbm(sqrtf((float)(sum / (listened - 32U)))) <= limit_dbm;
 }
 
 static int transmitter_on(uint16_t channel)
@@ -40,12 +54,15 @@ static int transmitter_on(uint16_t channel)
 	return ret;
 }
 
-/* The transmitter is on. Off again after it, on the receiver's frequency. */
+/* The transmitter is on. Off again after it, on the receiver's frequency: that of the operation that waits, so that
+ * it need not tune (0.2 ms); an even channel's settings are not kept (radio.c). */
 static enum onrp_phy_result play(const struct radio_packet *p, uint16_t channel, int64_t start, bool send)
 {
 	const bool in_time = start - LEAD - (int64_t)sdr_cycles64() > ARM;
 	const int ret = send && in_time ? esp_sdr_tx_fire_frame(p->plan.counts, (uint32_t)(start - LEAD)) : 0;
+	const uint16_t next = phy_next_channel();
 
+	if (next >= RADIO_CHANNEL_MIN && next <= RADIO_CHANNEL_MAX && next % 2U != 0U) channel = next;
 	const int off = esp_sdr_tx_loop_end_on(radio_channel_mhz(channel) + 4U);
 
 	if (off == 0) radio_channel_is(channel);
@@ -94,7 +111,11 @@ enum onrp_phy_result radio_tx(const struct radio_op *op)
 	}
 	if (op->tx.lbt) {
 		radio_rx_idle();
-		if (radio_channel(op->channel) != 0 || !quiet(op->tx.lbt_dbm)) {
+		const int tuned = radio_channel(op->channel);
+
+		while ((int64_t)sdr_cycles64() < start - ON_EARLY - FILL - LISTEN) { /* as late as the rest allows */
+		}
+		if (tuned != 0 || !quiet(op->tx.lbt_dbm)) {
 			radio_count.busy++;
 			radio_packet_give(p);
 			return ONRP_PHY_ERR_LBT_BUSY;

@@ -88,6 +88,7 @@ struct radio_count {
 	uint32_t built, build_us;              /* packets built ahead, the longest time for one of the two steps */
 	uint32_t asked, answered;              /* packets that want an answer; answers sent */
 	uint32_t not_built, wrong, too_late;   /* answers not sent: another one was prepared, wrong data, not in time */
+	uint32_t other_header;                 /* answers whose header was not the one built ahead */
 	int32_t decoded_us, spare_us;          /* after the packet's end: the latest decoded; before the answer: the least left */
 };
 extern struct radio_count radio_count;
@@ -111,6 +112,7 @@ void phy_event(struct onrp_phy_evt *e); /* copied; its time is set here */
 /* The operations with the radio, the one taken too. */
 unsigned int phy_heads(struct radio_head *h, unsigned int most);
 bool phy_op(uint32_t handle, struct radio_op *op); /* one that is not taken yet */
+uint16_t phy_next_channel(void);                   /* the earliest one's; 0: none waits */
 uint32_t phy_network(void);
 uint16_t phy_short_id(void);
 /* The MAC's responder and when it answers (<onrp/phy/harq.h>). */

@@ -95,6 +95,16 @@ unsigned int phy_heads(struct radio_head *h, unsigned int most)
 	return n;
 }
 
+uint16_t phy_next_channel(void)
+{
+	portENTER_CRITICAL(&mux);
+	const int i = earliest();
+	const uint16_t channel = i >= 0 ? ops[i].channel : 0U;
+
+	portEXIT_CRITICAL(&mux);
+	return channel;
+}
+
 bool phy_op(uint32_t handle, struct radio_op *op)
 {
 	bool found = false;

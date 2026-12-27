@@ -88,9 +88,9 @@ static void status(void)
 	link_printf("not readable %lu, the last at %ld dBm; the loudest packet %ld dBm\n", (unsigned long)c->unread, (long)c->unread_dbm, (long)c->loudest_dbm);
 	link_printf("%s; children %u, parent %08lx on %u; id %08lx, short %04x\n", st.routing ? "router" : may_route ? "may route" : "no router", st.children,
 		    (unsigned long)st.parent, st.channel, (unsigned long)st.long_id, phy_short_id());
-	link_printf("answers: asked %lu, sent %lu; not built %lu, wrong data %lu, too late %lu; decoded at most %ld us after the packet, least left %ld us\n",
+	link_printf("answers: asked %lu, sent %lu; not built %lu, wrong data %lu, too late %lu, another header %lu; decoded at most %ld us after the packet, least left %ld us\n",
 		    (unsigned long)c->asked, (unsigned long)c->answered, (unsigned long)c->not_built, (unsigned long)c->wrong, (unsigned long)c->too_late,
-		    (long)c->decoded_us, (long)c->spare_us);
+		    (unsigned long)c->other_header, (long)c->decoded_us, (long)c->spare_us);
 	link_printf("built ahead %lu, a step at most %lu us; first sample at most %ld us after the start; free %u internal, %u external\n",
 		    (unsigned long)c->built, (unsigned long)c->build_us, (long)c->open_late_us, (unsigned int)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
 		    (unsigned int)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));

@@ -16,6 +16,8 @@ entries:
     nr_turbo (noflash)
     nr_symbol_s3 (noflash)
     nr_turbo_s3 (noflash)
+    # What comes before it: a child's packet is found and its header read while the rest of it arrives.
+    nr_find (noflash)
     # Buffers nobody waits for: in the external memory. None of these files has a lock in it.
     node_diag_round (extram_bss)
     node_zephyr_store (extram_bss)
@@ -23,3 +25,15 @@ entries:
     node_join_run (extram_bss)
     node_id_key (extram_bss)
     node_zephyr:msg_ring_mem (extram_bss)
+
+# Sine, cosine and arc tangent, once or twice a packet: not through the cache either.
+[mapping:hot_math]
+archive: libc.a
+entries:
+    libm_math_sf_sin (noflash)
+    libm_math_sf_cos (noflash)
+    libm_math_kf_sin (noflash)
+    libm_math_kf_cos (noflash)
+    libm_math_sf_rem_pio2 (noflash)
+    libm_math_sf_atan2 (noflash)
+    libm_math_sf_atan (noflash)
