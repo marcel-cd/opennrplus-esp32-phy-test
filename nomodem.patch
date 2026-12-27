@@ -1,0 +1,37 @@
+diff --git a/components/esp_sdr/src/esp_sdr.c b/components/esp_sdr/src/esp_sdr.c
+index 2cf979c..6753e05 100644
+--- a/components/esp_sdr/src/esp_sdr.c
++++ b/components/esp_sdr/src/esp_sdr.c
+@@ -62,12 +62,12 @@ static bool pll_in_window(void)
+ 
+ /* Fast-lock: cache per frequency the RFPLL cap code (0x62:1, 0x62:2 bit 4) and SDM word (0x63:3/4/5) after a tune,
+  * and restore them in ~us instead of the ~1.15 ms VCO cap search. Opt-in. */
+-#define FL_NSLOT 4
++#define FL_NSLOT 32
+ struct esp_sdr_fastlock {
+ 	uint8_t  on;
+ 	uint8_t  n;
+ 	uint16_t settle_us;
+-	uint16_t mhz[FL_NSLOT];
++	uint32_t khz[FL_NSLOT]; /* with esp_sdr_fofs_khz: two channels' frequencies can have the same MHz */
+ 	uint8_t  valid[FL_NSLOT];
+ 	uint8_t  r62[FL_NSLOT][16];
+ 	uint8_t  r63[FL_NSLOT][8];
+@@ -86,7 +86,7 @@ uint32_t esp_sdr_retune_settle_us(void)
+ 
+ static int fl_slot(uint32_t mhz)
+ {
+-	for (int i = 0; i < g_fl.n; i++) if (g_fl.mhz[i] == (uint16_t)mhz) return i;
++	for (int i = 0; i < g_fl.n; i++) if (g_fl.khz[i] == mhz * 1000U + (uint32_t)esp_sdr_fofs_khz) return i;
+ 	return -1;
+ }
+ 
+@@ -96,7 +96,7 @@ void esp_sdr_pll_prof_save(uint32_t mhz)
+ 	int s = fl_slot(mhz);
+ 	if (s < 0) {
+ 		if (g_fl.n >= FL_NSLOT) return;
+-		s = g_fl.n++; g_fl.mhz[s] = (uint16_t)mhz;
++		s = g_fl.n++; g_fl.khz[s] = mhz * 1000U + (uint32_t)esp_sdr_fofs_khz;
+ 	}
+ 	regi2c_enter_critical();
+ 	for (int r = 0; r < 16; r++) g_fl.r62[s][r] = (uint8_t)rx_lo_read(0x62U, RX_LO_HOST, r);

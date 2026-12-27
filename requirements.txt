@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: Copyright 2026 Marcel Graber <marcel.graber@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+# For pc/ (make setup).
+numpy==2.5.5
+scipy==1.18.1
+pyserial==3.5

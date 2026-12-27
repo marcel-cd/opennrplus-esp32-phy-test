@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright 2026 Marcel Graber <marcel.graber@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+[mapping:hot]
+archive: libmain.a
+entries:
+    # The radio core's loop: not through the cache.
+    stream (noflash)
+    nr_stream (noflash)
+    nr_front (noflash)
+    nr_front_s3 (noflash)
+    # A packet for the radio: its table of 6 kB, too.
+    nr_up (noflash)
+    # Buffers nobody waits for: in the external memory. None of these files has a lock in it.
+    node_diag_round (extram_bss)
+    node_zephyr_store (extram_bss)
+    node_join_store (extram_bss)
+    node_join_run (extram_bss)
+    node_id_key (extram_bss)
+    node_zephyr:msg_ring_mem (extram_bss)

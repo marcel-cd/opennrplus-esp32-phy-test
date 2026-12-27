@@ -1,0 +1,150 @@
+#+OPTIONS: ^:{}
+* OpenNR+ on an ESP32-S3: a radio test
+| ⚠ WARNING: this transmits. Use it only in a safe place: a shielded anechoic chamber or a shielded box. |
+|--------------------------------------------------------------------------------------------------------|
+| *Not an approved radio.* What it radiates beside its channel was never measured.                         |
+| *It can disturb others:* cordless phones, and mobile networks, which own this band in some countries.    |
+| *It sends from 1880 to 1900 MHz*, with a radio and an antenna made for 2.4 GHz.                          |
+| *Everything goes inside:* the ESP32-S3 boards and the gateway. Use the lowest power that works.        |
+| *Transmit:* =make flash-send=, =make flash-node=. *Only receives, fine anywhere:* =make flash=.                  |
+
+Can the Wi-Fi radio of an ESP32-S3 speak DECT NR+? Yes: with the software
+here, an ESP32-S3 joins an [[https://opennr.plus][OpenNR+]] mesh network, as a child and as a router. The
+chip has no DECT hardware. Its radio gives and takes raw samples (1.9 GHz, just
+inside its reach), and its two cores compute the rest.
+
+This is an experiment, not a product, and no part of OpenNR+, which runs on
+Nordic's nRF91 with Zephyr.
+
+- What works :: receiving without gaps, sending, following a parent's beacons,
+  joining, encryption, messages in both directions, routing for one child
+- What does not :: see [[*Limits][Limits]]
+
+** What you need
+- An ESP32-S3 board with a USB-to-serial chip on UART0 (the console, 921600
+  baud). The node needs 8 MB of flash and octal PSRAM (tested:
+  ESP32-S3-WROOM-1 with a CP2102N); the test program any ESP32-S3 with 4 MB.
+- For the node: an OpenNR+ gateway
+  ([[https://opennr.plus/docs/getting-started/first-network/][Your first network]]).
+- Linux or macOS, with git, make and gcc.
+
+** Build
+#+begin_src sh
+make setup                        # the tools, once
+make test                         # decoder and packet builder on the PC, no board needed
+make flash PORT=/dev/ttyUSB0      # the test program, receive only
+make flash-node PORT=/dev/ttyUSB0 # the OpenNR+ node: transmits, see the warning above
+make help                         # the rest
+#+end_src
+
+The first =make= fetches the OpenNR+ release named in the =Makefile= (=ONRP_REF=).
+To build the node with a clone of your own:
+
+#+begin_src sh
+echo 'ONRP_ROOT := ../opennrplus' > .makelocal
+#+end_src
+
+** Listen
+Needs something that sends DECT NR+, such as an OpenNR+ gateway.
+
+#+begin_src sh
+.venv/bin/python pc/listen.py /dev/ttyUSB0 1657                          # the PC decodes
+.venv/bin/python pc/ask.py /dev/ttyUSB0 "stream 1657 20 0x00dece01:30"   # the chip decodes
+#+end_src
+
+1657 is the channel, 20 the seconds, =0x00dece01= the network ID (that of
+OpenNR+'s =dev.conf=), 30 how long =ask.py= waits. All commands are listed at the top of
+[[file:firmware/main/main.c][firmware/main/main.c]].
+
+** The node
+#+begin_src sh
+make log PORT=/dev/ttyUSB0 SECONDS=120 COMMANDS="status@100"
+#+end_src
+
+Let it in as any other node: open joining in the cloud, compare its identity,
+approve. Then it sends a reading every 30 s. Its settings are in
+[[file:node/onrp_conf.h][node/onrp_conf.h]]; those of the network have to be the gateway's.
+
+Its commands:
+- =status= :: link, parent, counters
+- =heard= :: the last 60 packets on the air, with their level
+- =trace= :: the last 48 radio operations and their times
+- =only <short ID>= :: hears this sender only, until the restart
+- =ignore <short IDs>= :: does not hear these senders, also after a restart; =ignore= alone: hears all
+- =route 1= :: may become a router, from the next restart on; =route 0=: not
+- =power <0..7>=, =gain <n>= :: the radio's power step, the receiver's gain
+- =levels <channel> <ms>= :: the channel's level, after =stop=
+- =start=, =stop=, =leave= :: the node
+
+Two boards, one as the other's router: =route 1= on the first, then restart it.
+On the second =only <short ID>= with the first one's ID; its search takes up to 80 s.
+Look at the level first (=heard=): -90 dBm is enough, -101 dBm is not.
+
+** How it works
+- =firmware/nr/= :: the DECT NR+ physical layer, written from ETSI TS 103 636-3:
+  filter, search, header, turbo decoder, packet builder, conversion to the
+  transmitter's 40 MS/s. 16-bit integers and the S3's vector
+  instructions; every vector loop has its C reference.
+- =firmware/main/= :: the test program
+- =node/main/= :: the radio behind OpenNR+'s radio interface (=<onrp/phy.h>=)
+- =node/zephyr/= :: the few calls of Zephyr that OpenNR+'s node makes, on
+  FreeRTOS. The node itself (stack, joining, security) is OpenNR+'s, unchanged.
+- =pc/= :: the same decoder in Python, and the tests
+- =captures/= :: recorded packets for the tests
+
+The radio's driver is that of [[https://github.com/jonathanmuller/NoModem][NoModem]], with a small patch
+(=nomodem.patch=: it keeps the oscillator's settings for all channels). One core takes the samples from the radio
+and filters them, the other searches and decodes.
+
+*** The router's answer
+A router confirms a child's packet at a fixed time after it. Nordic's radio takes
+0.4 ms; the ESP32-S3 needs 0.8 ms only to decode. The standard lets a router announce up to
+1.25 ms, and that is just enough, because the answer is ready before the packet
+comes: it is built ahead, the radio changes to sending while the packet is
+decoded, and it is sent only if the packet was right.
+
+** Measured
+One core at 240 MHz:
+
+| step                                        | time    |
+|---------------------------------------------+---------|
+| filter and search, 1 ms of signal           | 0.86 ms |
+| data after a packet's end, MCS3, 4 subslots | 0.82 ms |
+| building such a packet                      | 0.63 ms |
+| converting it to 40 MS/s                    | 1.16 ms |
+| from receiving to sending                   | 0.25 ms |
+
+On the air, short runs:
+
+| test                                          | result       |
+|-----------------------------------------------+--------------|
+| beacons of two routers followed               | 76 of 76     |
+| their time predicted to (rms)                 | 0.8 µs       |
+| test packets answered by a Nordic board, MCS3 | 40 of 40     |
+| node under a gateway: messages delivered      | 6 of 6       |
+| node under a Nordic router: messages          | 8 of 8       |
+| as a router: answers in time                  | 24 of 25     |
+
+** Limits
+- Range :: two ESP32-S3 hear each other badly: -84 to -106 dBm within some
+  centimetres, by how they lie. Probably the antennas, made for 2.4 GHz.
+- Links :: break often. In 16 hours the router lost its gateway 39 times, the
+  child its router 159 times; both came back by themselves. 17 of about 9,800
+  messages were lost.
+- Time as a router :: enough for one pass of the turbo decoder. A weak
+  signal needs a second one, and the answer is too late.
+- Network Beacons as a router :: some are ready too late and left out, 9 of
+  about 37 in one run. A child then finds the router later.
+- Repeated packets :: always sent and read as redundancy version 0. A repeat
+  with another version is not decoded.
+- Power :: both cores work for the radio: nothing for a battery.
+- Channels :: band 1 only, the node on 1657 to 1677; up to MCS3 and 5 subslots.
+- Not tried :: more than one child, a Nordic child under the ESP32-S3, days of operation.
+
+** Licence
+Each file names its own. Apache-2.0: the physical layer, the Zephyr calls, the
+PC tools. GPL-3.0-or-later: what uses the radio's driver
+(=firmware/main/=, =node/main/=, =nomodem.patch=). A built image contains NoModem, which is
+AGPL-3.0, and falls under that licence.
+
+Thanks to [[https://github.com/ESPARGOS/esp-sdr][ESP-SDR]], which opened this radio, and to NoModem, which made it send.

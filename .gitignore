@@ -1,0 +1,14 @@
+/NoModem/
+/private/
+/.venv/
+/.makelocal
+build/
+build-send/
+managed_components/
+sdkconfig
+sdkconfig.old
+compile_commands.json
+.cache/
+__pycache__/
+# What pc/listen.py records.
+/captures/2*.npz

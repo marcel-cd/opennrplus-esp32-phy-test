@@ -1,0 +1,17 @@
+dependencies:
+  idf:
+    source:
+      type: idf
+    version: 6.1.1
+  livekit/nanopb:
+    component_hash: 21ea2d2952c9b41e3f0347067e2b3151c6c3e122724fb644a0984615e105e5a7
+    dependencies: []
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 0.4.9~3
+direct_dependencies:
+- livekit/nanopb
+manifest_hash: 097b5beb043ed801f91d27b419eccef758e0725ef487b783b460b9fabde582e8
+target: esp32s3
+version: 3.0.0
