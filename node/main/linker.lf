@@ -10,6 +10,12 @@ entries:
     nr_front_s3 (noflash)
     # A packet for the radio: its table of 6 kB, too.
     nr_up (noflash)
+    # What is left to do after a child's packet: the answer waits for it.
+    nr_packet (noflash)
+    nr_code (noflash)
+    nr_turbo (noflash)
+    nr_symbol_s3 (noflash)
+    nr_turbo_s3 (noflash)
     # Buffers nobody waits for: in the external memory. None of these files has a lock in it.
     node_diag_round (extram_bss)
     node_zephyr_store (extram_bss)
